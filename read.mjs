@@ -40,6 +40,12 @@ function kinds(title) {
   const own = Object.entries(RULES.own).filter(([, [yes, no, all]]) => tech && fits(all, title) && fits(yes, title) && !fits(no, title)).map(([id]) => id);
   return [...own, ...(role && !isOff ? ['|' + role] : [])];
 }
+// "San Francisco, CA | Seattle, WA | Remote" is too long for a row in the app
+const where = text => {
+  const all = [...new Set(String(text ?? '').split(/\s*[;|•]\s*/).filter(Boolean))], far = all.slice(1).some(p => /remote/i.test(p)) && !/remote/i.test(all[0]);
+  if (all.length < 2) return short(all[0], 60);
+  return all.length === 2 && all.join(' or ').length <= 40 ? all.join(' or ') : `${short(all[0], 46)} and ${all.length - 1} more${far ? ', some remote' : ''}`;
+};
 const short = (text, most) => { const t = String(text ?? '').replace(/\s+/g, ' ').trim(); return t.length > most ? t.slice(0, most - 1).trimEnd() + '…' : t; };
 
 const numberOf = (name, j) => crypto.createHash('md5').update(name + ' ' + j.id).digest('hex').slice(0, 8);
@@ -48,7 +54,7 @@ function company(name, list) {
   const mine = list.filter(j => j.title && /^https:\/\//.test(j.url ?? '')).map(j => ({ ...j, title: short(j.title, 90), kinds: kinds(j.title) })).filter(j => j.kinds.length).map(j => ({ ...j, lines: points(j.html), text: cut(plain(j.html)) }));
   // a line that stands under more than half of a company's job titles is about the company, not the job
   const under = new Map(), titles = new Set(mine.map(j => j.title)).size; for (const j of mine) for (const s of j.lines) under.set(s, (under.get(s) ?? new Set()).add(j.title));
-  const read = mine.map(j => { const own = titles < 4 ? j.lines : j.lines.filter(s => under.get(s).size <= titles / 2); return { at: name, id: numberOf(name, j), title: j.title, url: j.url, place: /^n\/?a$/i.test(j.place ?? '') ? '' : short(j.place, 60), date: String(j.date ?? '').slice(0, 10), kinds: j.kinds, years: years(j.text), wants: wants(own), runs: runs(j.text) }; });
+  const read = mine.map(j => { const own = titles < 4 ? j.lines : j.lines.filter(s => under.get(s).size <= titles / 2); return { at: name, id: numberOf(name, j), title: j.title, url: j.url, place: /^n\/?a$/i.test(j.place ?? '') ? '' : where(j.place), date: String(j.date ?? '').slice(0, 10), kinds: j.kinds, years: years(j.text), wants: wants(own), runs: runs(j.text) }; });
   const kept = once(read.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1)));   // of the same ad in twelve cities the newest one stays
   return { day, count: list.length, live: list.map(j => numberOf(name, j)), openings: kept.map(({ runs, ...j }) => ({ ...j, starts: starts(j.title, j.years) })) };
 }
